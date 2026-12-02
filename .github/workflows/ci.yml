@@ -87,6 +87,9 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+      - name: Hide the AWS account number in the logs of the next steps
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "::add-mask::$(aws sts get-caller-identity --query Account --output text)"
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -121,6 +124,8 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+      - name: Hide the AWS account number in the logs of the next steps
+        run: echo "::add-mask::$(aws sts get-caller-identity --query Account --output text)"
       - name: Is there a service to release to?
         id: service
         run: |
