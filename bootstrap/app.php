@@ -2,13 +2,11 @@
 
 use App\Http\Controllers\HealthController;
 use App\Http\Middleware\CurrentUser;
-use App\Http\Middleware\OpenDueCapsules;
 use App\Support\DatabaseProblem;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -23,13 +21,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // AUTH_ENABLED switch, runs on every web request (after the session has started).
-        // Then open due capsules, before any page is built (see OpenDueCapsules).
-        $middleware->web(append: [CurrentUser::class, OpenDueCapsules::class]);
+        // Capsules are no longer opened here: the Lambda function timecapsule-dev-opener does it
+        // once a minute (repository timecapsule-opener).
+        $middleware->web(append: [CurrentUser::class]);
         // Laravel sorts middleware by a priority list; make sure the switch runs BEFORE the
         // "auth" middleware checks whether somebody is logged in.
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: CurrentUser::class);
-        // Open due capsules BEFORE route model binding loads the capsule of the page.
-        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: OpenDueCapsules::class);
 
         // Where the "auth" and "guest" middleware send people.
         $middleware->redirectGuestsTo('/login');

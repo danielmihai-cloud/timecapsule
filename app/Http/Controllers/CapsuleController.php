@@ -5,17 +5,20 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreCapsuleRequest;
 use App\Models\Capsule;
 use App\Services\CapsuleStorage;
+use App\Services\EventPublisher;
 use App\Services\Mailer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use Throwable;
 
 class CapsuleController extends Controller
 {
     public function __construct(
         private CapsuleStorage $storage,
         private Mailer $mailer,
+        private EventPublisher $events,
     ) {}
 
     /** GET / — the current user's capsules, the soonest to open first. */
@@ -61,14 +64,30 @@ class CapsuleController extends Controller
 
         $openAt = $capsule->open_at->format('j M Y, H:i').' UTC';
 
-        // "Send" the confirmation email. This makes the request wait MAIL_DELAY_SECONDS.
-        $this->mailer->send(
-            $capsule,
-            $capsule->recipient_email ?: $user->email,
-            "Capsule \"{$capsule->title}\" was sealed for you until {$openAt}."
-        );
+        $recipient = $capsule->recipient_email ?: $user->email;
+        $warning = null;
 
-        return redirect("/capsules/{$capsule->id}")->with('success', 'Capsule sealed.');
+        if ($this->events->enabled()) {
+            // Only publish the event and answer at once: the Lambda function timecapsule-dev-mailer
+            // writes the email later (see docs/events.md). If publishing fails, the capsule stays sealed.
+            try {
+                $this->events->capsuleSealed($capsule, $recipient);
+            } catch (Throwable $e) {
+                report($e);
+                $warning = 'The capsule is sealed, but the confirmation email could not be queued.';
+            }
+        } else {
+            // Local development without AWS: the old simulated mail, the request waits MAIL_DELAY_SECONDS.
+            $this->mailer->send(
+                $capsule,
+                $recipient,
+                "Capsule \"{$capsule->title}\" was sealed for you until {$openAt}."
+            );
+        }
+
+        $redirect = redirect("/capsules/{$capsule->id}")->with('success', 'Capsule sealed.');
+
+        return $warning === null ? $redirect : $redirect->with('warning', $warning);
     }
 
     /** GET /capsules/{id} — sealed or opened view. Viewing never opens a capsule. */
