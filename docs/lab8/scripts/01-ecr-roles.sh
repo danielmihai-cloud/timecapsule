@@ -35,12 +35,16 @@ done
 # --- Pipeline: GitHub OIDC provider and a role that only the main branch of the repository can assume ---------------
 aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com \
   --tags $TAGS_KV --query OpenIDConnectProviderArn --output text || echo "(provider already exists)"
+# The "sub" claim of the GitHub token names the repository and the branch. Newer GitHub accounts put the immutable
+# numeric ids of the owner and of the repository into it (repo:<owner>@<id>/<repo>@<id>:ref:...), so the ids are read first.
+read -r OWNER_ID REPO_ID < <(curl -s https://api.github.com/repos/$GITHUB_REPO | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["owner"]["id"], d["id"])')
+SUB="repo:${GITHUB_REPO%/*}@$OWNER_ID/${GITHUB_REPO#*/}@$REPO_ID:ref:refs/heads/main"
 cat > /tmp/pipeline-trust.json <<JSON
 {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
   "Principal":{"Federated":"arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com"},
   "Action":"sts:AssumeRoleWithWebIdentity",
   "Condition":{"StringEquals":{"token.actions.githubusercontent.com:aud":"sts.amazonaws.com",
-                               "token.actions.githubusercontent.com:sub":"repo:$GITHUB_REPO:ref:refs/heads/main"}}}]}
+                               "token.actions.githubusercontent.com:sub":"$SUB"}}}]}
 JSON
 aws iam create-role --role-name $PIPELINE_ROLE --assume-role-policy-document file:///tmp/pipeline-trust.json --tags $TAGS_KV \
   --description "GitHub Actions of $GITHUB_REPO (branch main): push the image, release to ECS" --query Role.Arn --output text
