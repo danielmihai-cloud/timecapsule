@@ -72,7 +72,7 @@ jobs:
             -e POSTGRES_DB=timecapsule postgres:16-alpine
           docker run -d --name app --network smoke -p 8080:80 \
             -e APP_ENV=production -e APP_DEBUG=false -e LOG_CHANNEL=stderr -e SESSION_DRIVER=file -e CACHE_STORE=file \
-            -e QUEUE_CONNECTION=sync -e MAIL_FROM=capsules@timecapsule.example -e DB_CONNECTION=pgsql -e DB_HOST=db -e DB_PORT=5432 -e DB_DATABASE=timecapsule \
+            -e QUEUE_CONNECTION=sync -e DB_CONNECTION=pgsql -e DB_HOST=db -e DB_PORT=5432 -e DB_DATABASE=timecapsule \
             -e DB_USERNAME=timecapsule -e DB_PASSWORD=secret "timecapsule:${GITHUB_SHA::7}"
           for i in $(seq 1 60); do
             CODE=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health || true)

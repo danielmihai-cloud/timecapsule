@@ -23,7 +23,6 @@ services:
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
-      MAIL_FROM: capsules@timecapsule.example
       MAIL_DELAY_SECONDS: ${MAIL_DELAY_SECONDS:-3}
       MAX_UPLOAD_MB: 5
       APP_VERSION: ${APP_VERSION:-dev}
