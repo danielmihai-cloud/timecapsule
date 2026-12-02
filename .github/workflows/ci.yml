@@ -60,7 +60,8 @@ jobs:
       id-token: write   # lets the job ask GitHub for the OIDC token that AWS checks (used only on main)
       contents: read
     outputs:
-      image: ${{ steps.push.outputs.image }}
+      # Only the tag: GitHub drops a job output that contains the masked account number (the registry address has it).
+      tag: ${{ steps.push.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - name: Build the image (the tag is the short commit hash, it is also shown in the page footer)
@@ -107,7 +108,7 @@ jobs:
             docker tag "timecapsule:$TAG" "$IMAGE"
             docker push "$IMAGE"
           fi
-          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   deploy:
     # Only after a push to main, and only when the tests have passed and the image is in ECR.
@@ -138,5 +139,8 @@ jobs:
       - name: Release to ECS (migrations, then the new version)
         if: steps.service.outputs.exists == 'true'
         env:
-          IMAGE: ${{ needs.build.outputs.image }}
-        run: scripts/ecs-release.sh
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          export IMAGE="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$TAG"
+          scripts/ecs-release.sh
