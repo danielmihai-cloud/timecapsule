@@ -59,4 +59,4 @@ cat > /tmp/pipeline-policy.json <<JSON
 ]}
 JSON
 aws iam put-role-policy --role-name $PIPELINE_ROLE --policy-name timecapsule-dev-github-actions --policy-document file:///tmp/pipeline-policy.json
-echo "pipeline role: arn:aws:iam::$ACCOUNT:role/$PIPELINE_ROLE  (put it into the GitHub variable AWS_ROLE_ARN)"
+echo "pipeline role: arn:aws:iam::$ACCOUNT:role/$PIPELINE_ROLE  (put it into the GitHub secret AWS_ROLE_ARN)"
