@@ -26,9 +26,6 @@ return [
     // Empty = no AWS: the web request sends the old simulated email itself.
     'events_topic_arn' => env('EVENTS_TOPIC_ARN'),
 
-    // Sender address of the notification mails.
-    'mail_from' => env('MAIL_FROM'),
-
     'aws_region' => env('AWS_REGION', 'eu-central-1'),
 
     // Version of the running code: the tag of the container image (short commit hash), set at build time.

@@ -15,11 +15,6 @@ class HealthController extends Controller
 {
     public function __invoke(): JsonResponse
     {
-        // Notification mails need a sender address (MAIL_FROM).
-        if (! config('timecapsule.mail_from')) {
-            return response()->json(['status' => 'error', 'hint' => 'MAIL_FROM is not set', 'hostname' => gethostname()], 500);
-        }
-
         try {
             // Reading a real table also catches a database that has no tables yet.
             DB::select('SELECT COUNT(*) FROM users');
