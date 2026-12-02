@@ -4,7 +4,13 @@ set -e
 cd /var/www/html
 
 echo "Waiting for PostgreSQL at ${DB_HOST}:${DB_PORT}..."
+tries=0
 until pg_isready -h "$DB_HOST" -p "${DB_PORT:-5432}" -U "$DB_USERNAME" >/dev/null 2>&1; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 60 ]; then
+    echo "PostgreSQL is not reachable, giving up." >&2
+    exit 1
+  fi
   sleep 1
 done
 
@@ -20,8 +26,12 @@ if [ -z "$APP_KEY" ]; then
   export APP_KEY="$(cat "$KEY_FILE")"
 fi
 
-# Create/upgrade the tables and the Guest user (both are safe to run on every start).
-php artisan migrate --force --seed
+# Create/upgrade the tables and the Guest user. On a single machine (docker compose) this is safe on every start.
+# In ECS several tasks start at once, so there RUN_MIGRATIONS=false and the pipeline runs the migrations once in a
+# separate one-off task (php artisan migrate --force --seed) before the service gets the new version.
+if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+  php artisan migrate --force --seed
+fi
 
 # Cache the configuration for speed. Must run on every start, because env vars
 # (e.g. AUTH_ENABLED) can be different each time the container is created.

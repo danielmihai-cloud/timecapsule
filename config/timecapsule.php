@@ -28,6 +28,10 @@ return [
 
     'aws_region' => env('AWS_REGION', 'eu-central-1'),
 
+    // Version of the running code: the tag of the container image (short commit hash), set at build time.
+    // "dev" = not built from a commit (local run).
+    'version' => env('APP_VERSION', 'dev'),
+
     // Folder on the local disk where uploaded attachments are saved.
     // Empty = storage/app/uploads. A relative path is relative to the project folder.
     'upload_dir' => match (true) {

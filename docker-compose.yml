@@ -25,6 +25,7 @@ services:
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
       MAIL_DELAY_SECONDS: ${MAIL_DELAY_SECONDS:-3}
       MAX_UPLOAD_MB: 5
+      APP_VERSION: ${APP_VERSION:-dev}
       # UPLOAD_DIR not set = /var/www/html/storage/app/uploads (the "uploads" volume below)
     volumes:
       # Uploaded attachments are kept in a named volume.

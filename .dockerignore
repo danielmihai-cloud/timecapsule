@@ -14,3 +14,8 @@ bootstrap/cache/*.php
 docker-compose.yml
 README.md
 deploy
+.github
+docs
+tests
+.phpunit.result.cache
+.phpunit.cache
