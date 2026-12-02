@@ -19,7 +19,7 @@ class HealthController extends Controller
             // Reading a real table also catches a database that has no tables yet.
             DB::select('SELECT COUNT(*) FROM users');
 
-            return response()->json(['status' => 'up', 'db' => 'ok', 'hostname' => gethostname()]);
+            return response()->json(['status' => 'ok', 'db' => 'ok', 'hostname' => gethostname()]);
         } catch (Throwable $e) {
             return response()->json([
                 'status' => 'error',
