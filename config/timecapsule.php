@@ -22,6 +22,12 @@ return [
     // How long the fake "email sending" takes when a capsule is created (imitates a slow SMTP server).
     'mail_delay_seconds' => (int) env('MAIL_DELAY_SECONDS', 3),
 
+    // ARN of the Amazon SNS topic that receives the application events (docs/events.md).
+    // Empty = no AWS: the web request sends the old simulated email itself.
+    'events_topic_arn' => env('EVENTS_TOPIC_ARN'),
+
+    'aws_region' => env('AWS_REGION', 'eu-central-1'),
+
     // Folder on the local disk where uploaded attachments are saved.
     // Empty = storage/app/uploads. A relative path is relative to the project folder.
     'upload_dir' => match (true) {

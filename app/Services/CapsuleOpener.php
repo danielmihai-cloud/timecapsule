@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Opens every capsule whose open time has passed and "emails" the recipient.
- * Called at the start of every web request (see app/Http/Middleware/OpenDueCapsules.php).
+ * Used by `php artisan capsules:open` for local development. In AWS the same UPDATE runs in the
+ * Lambda function timecapsule-dev-opener (repository timecapsule-opener), not in web requests.
  */
 class CapsuleOpener
 {

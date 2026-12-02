@@ -15,6 +15,7 @@ date-time picker ([flatpickr](https://flatpickr.js.org/), MIT license, vendored 
 - [Configuration](#configuration)
 - [Open time and time zones](#open-time-and-time-zones)
 - [How capsules open](#how-capsules-open)
+- [Events](#events)
 - [Deploying to an Ubuntu server](#deploying-to-an-ubuntu-server)
 - [Where things are](#where-things-are)
 
@@ -130,14 +131,22 @@ The countdown shows minutes in the last hour, hours in the last day, and days be
 
 ## How capsules open
 
-When a capsule's open time has passed, the next page request opens it and adds an "is now open"
-notification. No cron job or background worker is needed.
+When a capsule's open time has passed, it is opened within a minute and an "is now open" notification
+is added. In AWS this is done by the Lambda function `timecapsule-dev-opener` (repository
+`timecapsule-opener`), which EventBridge Scheduler starts once a minute; the web app does not open
+capsules itself. It runs one `UPDATE … RETURNING` statement, so two runs at the same time never open
+the same capsule twice.
 
-This happens in the middleware `app/Http/Middleware/OpenDueCapsules.php` (every page except
-`GET /health`), which calls `App\Services\CapsuleOpener::openDue()`. It runs one `UPDATE … RETURNING`
-statement, so two requests at the same time never open the same capsule twice.
+Locally (Docker or `php artisan serve`) run the same logic by hand: `php artisan capsules:open`
+(in Docker: `docker compose exec app php artisan capsules:open`).
 
-Quick test: `UPDATE capsules SET open_at = NOW() - interval '1 minute'`, then reload the page.
+Quick test: `UPDATE capsules SET open_at = NOW() - interval '1 minute'`, then run the command above.
+
+## Events
+
+When a capsule is sealed, the app publishes the event `capsule.sealed` to the Amazon SNS topic from
+`EVENTS_TOPIC_ARN` and answers at once; the Lambda function `timecapsule-dev-mailer` writes the email later.
+Without `EVENTS_TOPIC_ARN` (local development) the old simulated email is used. Formats: [events.md](events.md).
 
 ## Deploying to an Ubuntu server
 
@@ -229,7 +238,7 @@ These commands run on the Linux server (connect to it first, e.g. `ssh ubuntu@<s
 | Form validation | `app/Http/Requests/StoreCapsuleRequest.php` |
 | Saving and reading uploaded files | `app/Services/CapsuleStorage.php` |
 | Simulated email (notifications table) | `app/Services/Mailer.php` |
-| Opening due capsules | `app/Http/Middleware/OpenDueCapsules.php`, `app/Services/CapsuleOpener.php` |
+| Opening due capsules | Lambda function `timecapsule-dev-opener` (repository `timecapsule-opener`); locally `app/Console/Commands/OpenDueCapsules.php`, `app/Services/CapsuleOpener.php` |
 | Health check | `app/Http/Controllers/HealthController.php` |
 | Settings | `config/timecapsule.php`, `.env` |
 | Database tables | `database/migrations/`, Guest user: `database/seeders/DatabaseSeeder.php` |

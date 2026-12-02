@@ -31,7 +31,7 @@ class Capsule extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** A capsule is opened by the first web request after its open time (see CapsuleOpener). */
+    /** A capsule is opened after its open time by the Lambda function timecapsule-dev-opener (see CapsuleOpener). */
     public function isOpened(): bool
     {
         return $this->opened_at !== null;
