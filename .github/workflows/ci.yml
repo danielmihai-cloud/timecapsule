@@ -1,0 +1,137 @@
+# CI/CD of TimeCapsule:
+#   every push and pull request: test (PHPUnit + PostgreSQL) -> build (image + start it with a database and ask /health);
+#   push to main only:           the same image goes to ECR (tag = short commit hash) -> deploy to ECS.
+# AWS keys are not used: the jobs get short-lived credentials from AWS through OIDC (role AWS_ROLE_ARN, which only the
+# main branch of this repository can assume).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-central-1
+  ECR_REPOSITORY: timecapsule-dev-app
+  CLUSTER: timecapsule-dev-cluster
+  SERVICE: timecapsule-dev-app
+  FAMILY: timecapsule-dev-app
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: timecapsule
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: timecapsule_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U timecapsule -d timecapsule_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: timecapsule_test
+      DB_USERNAME: timecapsule
+      DB_PASSWORD: secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, pdo_sqlite
+          coverage: none
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  build:
+    # The image is built on every push, so a broken Dockerfile is found before the merge. Only main pushes it to ECR.
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # lets the job ask GitHub for the OIDC token that AWS checks (used only on main)
+      contents: read
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image (the tag is the short commit hash, it is also shown in the page footer)
+        run: docker build --build-arg APP_VERSION="${GITHUB_SHA::7}" -t "timecapsule:${GITHUB_SHA::7}" .
+      - name: Smoke test - start the container with an empty database and ask /health
+        run: |
+          docker network create smoke
+          docker run -d --name db --network smoke -e POSTGRES_USER=timecapsule -e POSTGRES_PASSWORD=secret \
+            -e POSTGRES_DB=timecapsule postgres:16-alpine
+          docker run -d --name app --network smoke -p 8080:80 \
+            -e APP_ENV=production -e APP_DEBUG=false -e LOG_CHANNEL=stderr -e SESSION_DRIVER=file -e CACHE_STORE=file \
+            -e QUEUE_CONNECTION=sync -e DB_CONNECTION=pgsql -e DB_HOST=db -e DB_PORT=5432 -e DB_DATABASE=timecapsule \
+            -e DB_USERNAME=timecapsule -e DB_PASSWORD=secret "timecapsule:${GITHUB_SHA::7}"
+          for i in $(seq 1 60); do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health || true)
+            [ "$CODE" = "200" ] && break
+            sleep 2
+          done
+          echo "/health -> $CODE"
+          curl -s http://localhost:8080/login | grep -o 'Version: <code>[^<]*</code>'
+          [ "$CODE" = "200" ] || { docker logs app; exit 1; }
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Push the image to ECR
+        id: push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          TAG=${GITHUB_SHA::7}
+          IMAGE=$REGISTRY/$ECR_REPOSITORY:$TAG
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "The image $TAG is already in ECR (tags are immutable), the push is skipped."
+          else
+            docker tag "timecapsule:$TAG" "$IMAGE"
+            docker push "$IMAGE"
+          fi
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    # Only after a push to main, and only when the tests have passed and the image is in ECR.
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Is there a service to release to?
+        id: service
+        run: |
+          STATUS=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0].status' --output text 2>/dev/null || true)
+          echo "service status: ${STATUS:-none}"
+          if [ "$STATUS" = "ACTIVE" ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - name: No service yet (the very first run) - only the image was pushed
+        if: steps.service.outputs.exists != 'true'
+        run: echo "::notice::ECS service $SERVICE does not exist, nothing to release. The image is in ECR."
+      - name: Release to ECS (migrations, then the new version)
+        if: steps.service.outputs.exists == 'true'
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+        run: scripts/ecs-release.sh
