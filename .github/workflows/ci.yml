@@ -1,0 +1,87 @@
+# CI/CD of TimeCapsule: tests on every push and pull request; after a push to main also image -> ECR -> ECS.
+# AWS keys are not used: the deploy job gets short-lived credentials from AWS through OIDC (role AWS_ROLE_ARN, which
+# only the main branch of this repository can assume).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-central-1
+  ECR_REPOSITORY: timecapsule-dev-app
+  CLUSTER: timecapsule-dev-cluster
+  SERVICE: timecapsule-dev-app
+  FAMILY: timecapsule-dev-app
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: timecapsule
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: timecapsule_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U timecapsule -d timecapsule_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: timecapsule_test
+      DB_USERNAME: timecapsule
+      DB_PASSWORD: secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, pdo_sqlite
+          coverage: none
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  deploy:
+    # Only after a push to main, and only when the tests have passed.
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    permissions:
+      id-token: write   # lets the job ask GitHub for the OIDC token that AWS checks
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build the image and push it to ECR (tag = short commit hash)
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          TAG=${GITHUB_SHA::7}
+          IMAGE=$REGISTRY/$ECR_REPOSITORY:$TAG
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "The image $TAG is already in ECR (tags are immutable), the build is skipped."
+          else
+            docker build --build-arg APP_VERSION="$TAG" -t "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+      - name: Release to ECS (migrations, then the new version)
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: scripts/ecs-release.sh

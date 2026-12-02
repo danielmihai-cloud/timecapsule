@@ -11,8 +11,8 @@ RUN composer install --no-dev --no-interaction --no-progress --prefer-dist \
 COPY . .
 RUN composer dump-autoload --no-dev --optimize --no-scripts
 
-# ---- Stage 2: Apache + PHP 8.3 ------------------------------------------------
-FROM php:8.3-apache
+# ---- Stage 2: Apache + PHP 8.4 ------------------------------------------------
+FROM php:8.4-apache
 
 # pdo_pgsql = PostgreSQL driver for PHP. postgresql-client gives pg_isready (used by the entrypoint).
 RUN apt-get update \
@@ -32,6 +32,10 @@ RUN a2enmod rewrite \
     && echo 'ServerName localhost' > /etc/apache2/conf-available/servername.conf \
     && a2enconf servername
 COPY docker/vhost.conf /etc/apache2/sites-available/000-default.conf
+
+# Version of the image (short commit hash). The pipeline passes it with --build-arg; the page footer shows it.
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 
 WORKDIR /var/www/html
 COPY --from=vendor /app /var/www/html
