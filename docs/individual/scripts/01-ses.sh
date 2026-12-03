@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Individual work, B2: Amazon SES for the real "capsule sealed" email.
-#   ./01-ses.sh identity   sender address (SES sends a verification email; click the link in it), configuration set with
+#   SES_EMAIL=<sender address> ./01-ses.sh identity   sender address (SES sends a verification email; click the link in it), configuration set with
 #                          CloudWatch counters, IAM policy timecapsule-dev-app-ses on the task role
 #   ./01-ses.sh env        two new variables in the task definition (SES_FROM_ADDRESS, SES_CONFIGURATION_SET)
 #   ./01-ses.sh status     verification, sandbox/quota, policy, variables
@@ -14,10 +14,11 @@ identity)
     --reputation-options ReputationMetricsEnabled=true --sending-options SendingEnabled=true
   aws sesv2 create-configuration-set-event-destination --configuration-set-name $SES_SET --event-destination-name cloudwatch \
     --event-destination '{"Enabled":true,"MatchingEventTypes":["SEND","DELIVERY","BOUNCE","COMPLAINT","REJECT"],"CloudWatchDestination":{"DimensionConfigurations":[{"DimensionName":"event","DimensionValueSource":"MESSAGE_TAG","DefaultDimensionValue":"none"}]}}'
-  # The application may only send from this one address, through this one configuration set.
+  # The application may only send from this one address (the condition), through this one configuration set.
+  # identity/* because in the SES sandbox SES also checks the permission on the verified recipient identity.
   cat > /tmp/ses-policy.json <<JSON
 {"Version":"2012-10-17","Statement":[{"Sid":"SendFromTheOneAddress","Effect":"Allow","Action":"ses:SendEmail",
-  "Resource":["arn:aws:ses:$AWS_DEFAULT_REGION:$ACCOUNT:identity/$SES_EMAIL","arn:aws:ses:$AWS_DEFAULT_REGION:$ACCOUNT:configuration-set/$SES_SET"],
+  "Resource":["arn:aws:ses:$AWS_DEFAULT_REGION:$ACCOUNT:identity/*","arn:aws:ses:$AWS_DEFAULT_REGION:$ACCOUNT:configuration-set/$SES_SET"],
   "Condition":{"StringEquals":{"ses:FromAddress":"$SES_EMAIL"}}}]}
 JSON
   aws iam create-policy --policy-name $SES_POLICY --description "TimeCapsule application sends email through Amazon SES from one address" \
