@@ -2,7 +2,8 @@
 # Individual work, B4: break and repair access to SES.
 #   ./02-break.sh policy    detach the policy from the task role: ses:SendEmail -> AccessDenied
 #   ./02-break.sh address   the task sends from an address that is not verified (the policy condition denies it)
-#   ./02-break.sh repair    put everything back
+#   ./02-break.sh fix-policy  attach the policy again (repair after the first scenario)
+#   ./02-break.sh repair    put everything back (policy and address)
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 set_from() {  # set_from <address>: new task definition revision with another SES_FROM_ADDRESS
@@ -15,9 +16,10 @@ set_from() {  # set_from <address>: new task definition revision with another SE
 case "${1:-}" in
 policy)  aws iam detach-role-policy --role-name $TASK_ROLE --policy-arn $SES_POLICY_ARN; echo "policy detached" ;;
 address) set_from "nobody@example.invalid" ;;
+fix-policy) aws iam attach-role-policy --role-name $TASK_ROLE --policy-arn $SES_POLICY_ARN; echo "policy attached" ;;
 repair)
   aws iam attach-role-policy --role-name $TASK_ROLE --policy-arn $SES_POLICY_ARN
   set_from "$SES_EMAIL"
   ;;
-*) echo "usage: $0 policy|address|repair"; exit 1 ;;
+*) echo "usage: $0 policy|address|fix-policy|repair"; exit 1 ;;
 esac
