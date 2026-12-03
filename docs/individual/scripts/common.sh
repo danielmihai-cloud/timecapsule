@@ -6,7 +6,8 @@ CLUSTER=timecapsule-dev-cluster
 SERVICE=timecapsule-dev-app
 FAMILY=timecapsule-dev-app
 TASK_ROLE=timecapsule-dev-ecs-task-role
-SES_EMAIL=danielmihai.it@mail.ru              # the verified sender (and, in the sandbox, the only recipient)
+: "${SES_EMAIL:?set SES_EMAIL=<the sender address verified in SES> before running the scripts}"
+export SES_EMAIL                              # the one verified sender; in the sandbox the recipients must be verified too
 SES_SET=timecapsule-dev-ses                   # configuration set: delivery counters in CloudWatch
 SES_POLICY=timecapsule-dev-app-ses            # IAM policy of the application
 SES_POLICY_ARN=arn:aws:iam::$ACCOUNT:policy/$SES_POLICY
