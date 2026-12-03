@@ -7,6 +7,7 @@ use App\Models\Capsule;
 use App\Services\CapsuleStorage;
 use App\Services\EventPublisher;
 use App\Services\Mailer;
+use App\Services\SesMailer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,6 +20,7 @@ class CapsuleController extends Controller
         private CapsuleStorage $storage,
         private Mailer $mailer,
         private EventPublisher $events,
+        private SesMailer $ses,
     ) {}
 
     /** GET / — the current user's capsules, the soonest to open first. */
@@ -83,6 +85,16 @@ class CapsuleController extends Controller
                 $recipient,
                 "Capsule \"{$capsule->title}\" was sealed for you until {$openAt}."
             );
+        }
+
+        if ($this->ses->enabled()) {
+            // A real email through Amazon SES. If it fails, the capsule stays sealed and the user is told.
+            try {
+                $this->ses->capsuleSealed($capsule, $recipient);
+            } catch (Throwable $e) {
+                report($e);
+                $warning = trim(($warning ?? '').' The capsule is sealed, but the confirmation email could not be sent.');
+            }
         }
 
         $redirect = redirect("/capsules/{$capsule->id}")->with('success', 'Capsule sealed.');

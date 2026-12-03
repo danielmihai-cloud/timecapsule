@@ -26,6 +26,11 @@ return [
     // Empty = no AWS: the web request sends the old simulated email itself.
     'events_topic_arn' => env('EVENTS_TOPIC_ARN'),
 
+    // Amazon SES: the verified sender address of the real emails and an optional configuration set
+    // (delivery, bounce and complaint metrics). Empty address = no real emails.
+    'ses_from' => env('SES_FROM_ADDRESS'),
+    'ses_configuration_set' => env('SES_CONFIGURATION_SET'),
+
     'aws_region' => env('AWS_REGION', 'eu-central-1'),
 
     // Version of the running code: the tag of the container image (short commit hash), set at build time.

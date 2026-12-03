@@ -1,0 +1,19 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SendFromTheOneAddress",
+      "Effect": "Allow",
+      "Action": "ses:SendEmail",
+      "Resource": [
+        "arn:aws:ses:eu-central-1:<ACCOUNT_ID>:identity/danielmihai.it@mail.ru",
+        "arn:aws:ses:eu-central-1:<ACCOUNT_ID>:configuration-set/timecapsule-dev-ses"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ses:FromAddress": "danielmihai.it@mail.ru"
+        }
+      }
+    }
+  ]
+}
